@@ -1,0 +1,281 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpine Mail · Teruns</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e151d;color:#fff6df;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px 12px}
+main{width:min(100%,min(1060px,134svh));min-width:0}header,.bar,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font:normal clamp(26px,5vw,39px) Georgia;margin:0 0 12px}small{font-weight:600;font-size:11px;letter-spacing:.17em;color:#ffd393}
+canvas{width:100%;display:block;border-radius:10px;background:#172132;box-shadow:0 14px 50px #0004;touch-action:manipulation}
+button{font:600 14px system-ui;min-height:44px;color:inherit;background:#23313f;padding:0 13px;border-radius:8px;border:1px solid #ffffff21;cursor:pointer}button:hover,button:focus-visible{border-color:#ffda85}
+#play,button[aria-pressed=true]{background:#ffda94;color:#1d2430}input{accent-color:#ffda94;min-height:40px;min-width:58px;flex:1;cursor:pointer}
+.bar{margin:10px 0}.bar>*{flex-grow:1}.bar input{flex-grow:10}output{font:13px monospace;flex-grow:0}footer,p{font-size:13px;color:#b9c8d6;line-height:1.45}a{color:#ffda94}
+</style>
+<main><header><h1>Alpine Mail</h1><small>TERUNS &nbsp; / &nbsp; 07 &nbsp; / &nbsp; MOUNTAIN PASS</small></header>
+<canvas width="1440" height="800" aria-label="A red mail train reaches a sunlit alpine viaduct." id="art"></canvas>
+<div class="bar"><button id="play">Pause</button><input type="range" min="0" max="239" value="0" aria-label="Frame" id="seek"><output id="clock"></output><button id="sound" aria-pressed="false">Sound</button></div>
+<div class="bar"><button id="dusk">Postcard</button><button id="midnight">Valley</button><button id="png">Save PNG</button></div>
+<div class="bar"><button id="ref1">Crop</button><button id="ref2">Gray canvas</button><button id="ref3">Uncut</button></div>
+<p>Tap to pause. The three study files use one frozen instant so you can compare their pixels.</p><footer>Original Canvas study · Offline<a href="https://teruns.com/before-after-studio?utm_source=github&utm_medium=alpinemail&utm_campaign=before-after-studio&utm_content=before-after-studio" target="_blank" rel="noopener noreferrer">Pair two stills ↗</a></footer></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),canvas=$('art'),W=canvas.width,H=canvas.height,last=239
+let c=canvas.getContext('2d'),seed=21
+const {sin,cos,PI,abs,min,max,pow,exp,sqrt,round}=Math,T=PI*2
+function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+function clamp(x){return min(1,max(0,x))}
+function ease(x){x=clamp(x);return x*x*(3-2*x)}
+function stops(g,arr){arr.forEach((col,i)=>g.addColorStop(i/(arr.length-1),col));return g}
+function grad(y0,y1,...cols){return stops(c.createLinearGradient(0,y0,0,y1),cols)}
+function rad(x,y,r,...cols){return stops(c.createRadialGradient(x,y,0,x,y,r),cols)}
+function box(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function oval(x,y,w,h,f,angle=0){c.beginPath();c.ellipse(x,y,w,h,angle,0,T);c.fillStyle=f;c.fill()}
+function dot(x,y,r,f){oval(x,y,r,r,f)}
+function glow(x,y,r,col){box(x-r,y-r,2*r,2*r,rad(x,y,r,col,col.slice(0,7)+'00'))}
+function shape(d,f,l,w=1){const p=new Path2D(d);if(f){c.fillStyle=f;c.fill(p)}if(l){c.lineWidth=w;c.strokeStyle=l;c.stroke(p)}}
+function line(x,y,X,Y,col,w=1){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.lineWidth=w;c.strokeStyle=col;c.stroke()}
+function at(x,y,r=0,s=1,sy=s){c.save();c.translate(x,y);c.rotate(r);c.scale(s,sy)}
+function pop(){c.restore()}
+function star(x,y,r,col){at(x,y,0,r);shape('M0 -1Q.08 -.08 .78 0Q.08 .08 0 1Q-.08 .08 -.78 0Q-.08 -.08 0 -1',col);pop()}
+function buffer(draw){const a=document.createElement('canvas');a.width=W;a.height=H;let ctx=c;c=a.getContext('2d');c.lineCap=c.lineJoin='round';draw();c=ctx;return a}
+const grain=buffer(()=>{let p=c.createImageData(W,H);for(let i=0;i<p.data.length;i+=4){p.data[i]=p.data[i+1]=p.data[i+2]=rand()<.5?15:255;p.data[i+3]=rand()*19}c.putImageData(p,0,0)})
+function finish(){c.drawImage(grain,0,0);box(0,0,W,H,rad(W/2,H*.46,Math.hypot(W,H)*.55,'#00142b00','#00142b00','#080c2966'))}
+c.lineCap=c.lineJoin='round'
+let frame=0,running=false,audio=null,voice=null,base=0
+function save(blob,name){let a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+// The silhouette is drawn twice, above the lake and in its rippled reflection.
+function fir(x,y,h,f){
+ at(x,y,0,h/100)
+ box(-2,-96,4,96,f)
+ for(let j=0;j<11;j++){
+ let r=5+j*1.53,a=-100+j*7.6
+ for(let s of [-1,1]){
+ at(0,a,0,s,1)
+ shape('M0 0Q4 13 '+r+' 24L0 19Z',f)
+ for(let k=0;k<6;k++)line(0,7+k*1.7,r*(.62+k*.09),18+k*1.6+rand()*4,f,1.2)
+ pop()}
+ }pop()
+}
+const horizon=buffer(()=>{
+ seed=103
+ box(0,0,W,H,grad(0,560,'#125987','#4ba5b7','#ffe599','#f8a368'))
+ dot(924,192,115,'#fff2c8');glow(924,186,240,'#ffcf8877')
+ for(let j=0;j<65;j++){
+ let x=rand()*1440,y=102+rand()*225
+ oval(x,y,rand()*176,rand()*6,'#fff6d587')
+ for(let i=0;i<9;i++)oval(x+rand()*130,y-4,rand()*43,rand()*13,'#ffefcb6a')
+ }
+ for(let [x,y,r] of [[105,92,392],[1150,100,345],[854,222,257],[594,39,414],[319,195,245],[1374,166,290]]){
+ let d='M'+(x-r)+' '+(y+r)
+ let top=[]
+ for(let u=-1;u<=1;u+=.009){
+ let h=y+r*(abs(u)*.98+.023*sin(u*29)+.043*sin(u*10)+rand()*.026)
+ top.push([x+r*u,h]);d+='L'+(x+r*u)+' '+h
+ }
+ at(0,0)
+ d+='V600H'+(x-r)+'Z'
+ c.clip(new Path2D(d))
+ box(0,y-40,W,650,grad(y,y+r,'#1a4464','#4b8295','#b8b3a0'))
+ shape('M'+x+' '+y+'l-65 120 8 11 -116 153 -5 110 -302 0V0H'+x+'Z','#1534538c')
+ for(let [X,Y] of top){
+ let l=rand()*r*.46+6,s=X<x?-1:1
+ shape('M'+X+' '+(Y-10)+'l'+(s*12)+' 1 '+(-l*.26+s*11)+' '+(l*.52)+' 8 -3 '+(-l*.5)+' '+(l*.51)+'Z',s<0?'#a0cddb':'#fff2ce')
+ line(X,Y,X-l*.75,Y+l*1.62,'#eff9ea4d',1+rand()*3)
+ }
+ pop()
+ }
+ for(let j=0;j<3;j++){
+ let d='M0 580',f=['#497586','#19495e','#123545'][j]
+ for(let x=0;x<=1450;x+=6){
+ let y=363+j*54+56*cos(x/184+3*j)+42*sin(x/94+.82*j)
+ d+='L'+x+' '+y;fir(x,y+6,rand()*52+11,f)}
+ shape(d+'V610H0Z',f)
+ }
+ // A village on the far shore
+ for(let i=0;i<21;i++){
+ let x=775+rand()*415,y=474+rand()*55,w=rand()*26+12
+ box(x,y,w,24,'#fcd6a0');box(x+w*.72,y,w*.28,24,'#a74e39')
+ shape('M'+(x-5)+' '+y+'l9 -10h'+w+'l4 10Z','#c44d32')
+ for(let k=3;k<w-4;k+=7)box(x+k,y+6,4,8,'#293947')
+ }
+ box(1056,433,18,73,'#ffdfac');shape('M1052 434L1065 383L1079 434Z','#833742');dot(1065,448,6,'#754533')
+})
+const lake=buffer(()=>{
+ c.drawImage(horizon,0,0)
+ box(0,542,W,300,grad(542,800,'#b5e4c8','#439bab','#125673'))
+ for(let j=0;j<258;j++){c.globalAlpha=.35;c.drawImage(horizon,0,541-j,1440,1,0,542+j,1440,1)}
+ c.globalAlpha=1;seed=127
+ for(let j=0;j<2860;j++){
+ let y=542+258*rand(),x=rand()*1440
+ oval(x,y,rand()*24,rand()*1.15,rand()<.5?'#fffadd67':'#0b4a586a')
+ }
+})
+const span=buffer(()=>{
+ seed=933
+ for(let j=0;j<8;j++){
+ let x=-65+201*j
+ at(x,0)
+ let arch='M0 410H201V661H182L179 548C176 440 24 440 21 548L18 661H0Z'
+ shape(arch,'#523747')
+ at(-10,-3)
+ c.clip(new Path2D(arch));box(0,410,202,251,grad(410,660,'#e5bb7e','#a35c43','#593446'))
+ for(let h=422;h<661;h+=12)for(let k=-12;k<202;k+=24){
+ box(k+h%24,h,23,11,rand()<.53?'#ffeeac44':'#2a192e35')
+ }
+ for(let j=0;j<23;j++){
+ at(100,544,PI*(j-11)/23);box(-6,-107,12,30,j%3?'#f8c985':'#e19c60');pop()}
+ pop()
+ box(-36,644,55,19,'#563344');box(-36,644,55,4,'#faab5c')
+ oval(-10,665,54,5,'#d8eedc')
+ pop()
+ }
+ box(0,400,W,17,'#342439');box(0,407,W,6,'#febe6b')
+ for(let j=0;j<W;j+=12)box(j,396,9,6,'#482236')
+})
+const edges=buffer(()=>{
+ seed=102
+ for(let i=0;i<2;i++){
+ at(i*1440,0,0,i?-1:1,1)
+ shape('M0 182Q99 275 130 400L243 690L0 725Z','#173940')
+ for(let j=0;j<48;j++){
+ let x=rand()*244;fir(x,450+rand()*293,x*1.4+84*rand()+24,'#0d3541')
+ }
+ shape('M0 742L150 693L242 724L409 753L640 812H0Z','#082637')
+ for(let j=0;j<155;j++){
+ let x=rand()*538,y=733+.14*x+62*rand()
+ at(x,y,rand()*1.9-1,.3+rand())
+ line(0,0,0,-47,'#54906a',3);oval(6,-24,6,14,'#438371',.5)
+ for(let k=0;k<5;k++){oval(0,-47,9,5,j%3?'#ec4a2e':'#ffc25b',k*1.25)}
+ dot(0,-47,4,'#672637');pop()
+ }
+ fir(35,773,674,'#072331');fir(158,781,383,'#0b2f36');pop()
+ }
+})
+function wheel(x,r,a){
+ at(x,394-r,a)
+ dot(0,0,r,'#21192a');dot(0,0,r-3,'#ca3422');dot(0,0,r-6,'#402037')
+ for(let k=0;k<6;k++){line(-r+5,0,r-5,0,'#ef6030',3);c.rotate(PI/6)}
+ dot(0,0,7,'#fcdc8f');pop()
+}
+function train(x){
+ at(x,0)
+ for(let j=0;j<4;j++){
+ at(-554-j*272,0)
+ box(-13,365,286,11,'#12162a')
+ for(let k of [23,53,191,221])wheel(k,16,x/16)
+ box(0,302,256,71,'#b12727');box(0,310,256,40,'#ffbc69')
+ box(0,355,256,3,'#ffcd6e');box(0,366,256,5,'#68202b')
+ for(let k=9;k<248;k+=31){
+ box(k,314,24,31,grad(314,345,'#21516a','#efbd7d'))
+ box(k,321,24,2,'#ffca71');dot(k+9,335,4,'#402d40');oval(k+10,343,7,5,'#402d40')
+ }
+ box(85,307,84,62,'#a22524');box(101,319,52,36,'#ffe5b0');shape('M101 319L127 341L153 319 M101 355L120 335 M153 355L134 335',null,'#ac3927',3);dot(127,341,5,'#d63021')
+ shape('M-6 306Q-3 291 25 290H230Q265 290 262 306Z','#182138');line(3,296,254,296,'#5e6973',4)
+ pop()
+ }
+ box(-297,360,308,15,'#12192b')
+ box(-274,282,91,82,'#b32423');box(-264,289,71,43,'#ffc675')
+ for(let i of [-258,-225]){box(i,293,27,35,'#172637');box(i,293,27,19,'#568296')}
+ shape('M-287 284L-281 269H-176L-168 284Z','#341f32')
+ line(-281,270,-176,270,'#ffc956',4)
+ for(let i of [-154,-104]){oval(i,304,19,29,'#db4224');box(i-18,289,36,4,'#ffd37b')}
+ shape('M-63 311L-67 274L-78 253H-31L-40 274L-43 311Z','#1a1d2b')
+ box(-80,251,52,6,'#e59236');box(-71,270,34,5,'#f75928')
+ box(-188,298,156,57,grad(298,355,'#981d20','#ff7440','#ca2520','#5a1a30'))
+ for(let i=-176;i<-25;i+=42)box(i,298,7,57,'#ffbd63')
+ oval(-31,327,16,31,'#171729');oval(-28,327,12,24,'#493043');dot(-25,327,8,'#cf5224')
+ box(-19,297,12,16,'#231623');dot(-6,305,8,'#fff9be');glow(-6,305,40,'#ffd86197')
+ shape('M-52 361H-5L17 395H-16L-42 376Z','#ba3023')
+ for(let j=0;j<5;j++)line(-28+j*5,367,-13+j*6,391,'#ffa63a',2)
+ for(let k of [-232,-175,-118])wheel(k,29,x/29)
+ wheel(-65,17,x/17)
+ let u=11*cos(x/29),v=11*sin(x/29)
+ line(-232+u,365+v,-118+u,365+v,'#ffdf98',6);line(-118+u,365+v,-70,358,'#a68f7c',5)
+ pop()
+}
+function landscape(t){
+ let x=843+273*ease((t-2.8)/7.2)
+ c.drawImage(lake,0,0)
+ for(let i=0;i<91;i++){
+ let z=(i*.775+t*.31)%1,y=548+z*261
+ oval(837+i*31%374,y,12+10*sin(i+t),1.1,'#fffedda8')
+ }
+ at(0,1331,0,1,-1);c.globalAlpha=.23;c.drawImage(span,0,0);pop()
+ c.drawImage(span,0,0)
+ for(let j=65;j>=0;j--){
+ let v=(j+t*25)%66,u=v/66
+ c.globalAlpha=(1-u)*.86
+ let h=x-54-400*u*u-u*35*sin(v*.47),y=258-185*u-31*sin(4*u)+9*sin(v*.6)
+ dot(h,y,11+u*61,grad(y-43,y+42,'#fffbe3','#ffe3b8','#90aaba'))
+ }
+ c.globalAlpha=1;train(x)
+ for(let j=0;j<7;j++){
+ at(951+37*j+13*t,113+27*sin(2*j)+2*t,0,.6+.35*cos(j));let v=12*sin(t*5+j)
+ shape('M-12 '+v+'Q-7 -4 0 4Q7 -4 12 '+v,null,'#112638',3);pop()
+ }
+ c.drawImage(edges,0,0)
+ finish()
+}
+const uncut=buffer(()=>landscape(0))
+function study(left,right){
+ let a=document.createElement('canvas');a.width=right-left;a.height=H
+ a.getContext('2d').drawImage(uncut,-left,0);return a
+}
+const crop=study(368,1072),gray=buffer(()=>{box(0,0,W,H,'#808080');c.drawImage(crop,368,0)})
+function paint(t){
+ landscape(t)
+ let k=ease((t-1)/3.6),w=368*(1-k)
+ if(w<1)return
+ for(let j=0;j<2;j++){
+ at(j*W,0,0,j?-1:1,1)
+ box(0,0,w,H,'#0c2837');box(w-8,0,8,H,'#ffce78')
+ c.beginPath();c.rect(0,0,w,800);c.clip()
+ at(w-184,400)
+ for(let r of [129,142]){c.beginPath();c.arc(0,0,r,0,T);c.lineWidth=2;c.strokeStyle='#f7c27c';c.stroke()}
+ for(let i=0;i<48;i++){line(0,124,0,117-i%2*7,'#f8d187',2);c.rotate(T/48)}
+ dot(23,-48,31,'#ffad53')
+ shape('M-103 48L-42 -32L-21 -8L7 -30L91 48Z','#528790')
+ shape('M-75 11L-42 -32L-21 -8L7 -30L45 4L3 -6L-19 7L-40 -13Z','#fce6bc')
+ for(let i of [-1,1]){line(0,i*165,0,i*330,'#c9a679',3);star(0,i*337,14,'#ffcd78')}
+ pop();pop()
+ }
+}
+for(let [i,img,name] of [[1,crop,'crop'],[2,gray,'canvas'],[3,uncut,'uncut']])$('ref'+i).onclick=()=>img.toBlob(b=>save(b,'alpine-'+name+'.png'))
+
+$('dusk').onclick=()=>seek(0);$('midnight').onclick=()=>seek(210)
+function score(note){
+ let n=1,step=[.62,.392,.52][n]
+ let tune=[[74,76,81,78,76,71,69,74,78,81,86,83,78,76,74,69],[72,76,79,81,79,76,72,69,74,76,77,81,84,81,79,76],[83,90,87,86,83,81,76,78,83,86,87,90,95,90,87,83]][n]
+ for(let j=0;j*step<9.58;j++){
+  let k=tune[j%tune.length],x=j*step
+  note(x,k-24,.068,step*2.4,.42)
+  note(x+.095,k,.081,step*2.6,.26+.46*(j%6)/6,true)
+  if(j%4===2)note(x+step*.65,k+7,.057,step*1.6,.7,true)
+ }
+}
+function draw(n){frame=n;paint(n/24);$('seek').value=n;$('clock').textContent=(n/24).toFixed(2)+'s'}
+function stopSound(){if(voice){voice.stop();voice=null}}
+function sync(){stopSound();if(!audio||!running||$('sound').getAttribute('aria-pressed')!='true')return
+ const b=audio.createBuffer(2,Math.ceil((last+1)/24*32000),32000)
+ const l=b.getChannelData(0),r=b.getChannelData(1)
+ function note(t,f,v,d,x=.5,metal=false){
+  x=clamp(x);f=440*2**((f-69)/12)
+  let start=round(t*32000)
+  for(let i=start;i<min(l.length,start+d*32000);i++){
+   let u=(i-start)/32000,a=T*f*u
+   let y=v*min(1,160*u)*exp(-4*u/d)*min(1,(l.length-i)/3300)*(sin(a)+.24*sin((metal?2.71:2.002)*a)*exp(-4*u)+.105*sin(4.03*a))
+   l[i]+=y*sqrt(1-x);r[i]+=y*sqrt(x)
+  }
+ }
+ score(note)
+ voice=audio.createBufferSource();voice.buffer=b;voice.connect(audio.destination);voice.start(0,frame/24)
+}
+function play(on){running=on;if(on&&frame===last)draw(0);sync();base=performance.now()-frame*1000/24;$('play').textContent=on?'Pause':frame===last?'Replay':'Play'}
+function seek(n){play(false);draw(n);$('play').textContent=n===last?'Replay':'Play'}
+function tick(now){if(running){let n=Math.floor((now-base)*.024);if(n>last){draw(last);play(false)}else if(n>=0&&n!==frame)draw(n)}requestAnimationFrame(tick)}
+$('sound').onclick=async()=>{if(!audio)audio=new AudioContext();await audio.resume();let el=$('sound');el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')!=='true');sync()}
+$('play').onclick=canvas.onclick=()=>play(!running)
+$('png').onclick=()=>{let n=frame;canvas.toBlob(b=>save(b,'alpinemail-'+n+'.png'))}
+$('seek').oninput=e=>seek(+e.target.value)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false)})
+draw(0);play(!matchMedia('(prefers-reduced-motion: reduce)').matches);requestAnimationFrame(tick)
+</script></html>
